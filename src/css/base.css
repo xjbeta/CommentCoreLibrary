@@ -52,6 +52,25 @@
   will-change: transform;
 }
 
+/* Mixed content danmaku: text + image inline layout */
+.abp .container .cmt.cmt-mixed {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.abp .container .cmt .cmt-mixed-text {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.abp .container .cmt .cmt-mixed-image {
+  display: inline-block;
+  vertical-align: middle;
+  image-rendering: auto;
+}
+
 /* Safari/WKWebView GPU compositing optimizations */
 .abp .container .cmt.safari-gpu {
   -webkit-transform: translate3d(0, 0, 0);

@@ -63,6 +63,13 @@ class CoreComment implements IComment {
   public _imageWidth:number = 0;
 
   /**
+   * Mixed content items for text+image combined danmaku.
+   * Each item: { type: 'text'|'image', text?: string, src?: string, width?: number, height?: number }
+   * When provided, takes precedence over `text` + `_imageSrc`.
+   */
+  public contentItems:Array<{type:string; text?:string; src?:string; width?:number; height?:number;}> = null;
+
+  /**
    * Recycled DOM element from the pool. Set by CommentManager before init().
    * When non-null, init() will reuse this DOM instead of creating a new one.
    * @private
@@ -168,6 +175,9 @@ class CoreComment implements IComment {
     if (init.hasOwnProperty('className')) {
       this._className = init['className'];
     }
+    if (init.hasOwnProperty('contentItems') && Array.isArray(init['contentItems'])) {
+      this.contentItems = init['contentItems'];
+    }
   }
 
   protected _toggleClass(className:string, toggle:boolean = false):void {
@@ -205,9 +215,15 @@ class CoreComment implements IComment {
       this.dom = document.createElement('div');
     }
 
-    this.dom.appendChild(document.createTextNode(this.text));
-    this.dom.textContent = this.text;
-    this.dom.innerText = this.text;
+    if (this.contentItems !== null && this.contentItems.length > 0) {
+      // Mixed content mode: build DOM from contentItems array
+      this._buildMixedContent();
+    } else {
+      // Legacy mode: text + optional image
+      this.dom.appendChild(document.createTextNode(this.text));
+      this.dom.textContent = this.text;
+      this.dom.innerText = this.text;
+    }
 
     this.size = this._size;
     this.className = this._className;
@@ -239,13 +255,43 @@ class CoreComment implements IComment {
       this.animate();
     }
 
-    if (this._imageSrc !== '') {
+    if (this.contentItems === null && this._imageSrc !== '') {
       const image = document.createElement('img');
       image.src = this._imageSrc;
       if (this._imageWidth > 0) {
         image.width = this._imageWidth;
       }
       this.dom.appendChild(image);
+    }
+  }
+
+  /**
+   * Builds the DOM for mixed content danmaku (text+image items).
+   * Uses inline-flex layout to keep items horizontally aligned.
+   * @private
+   */
+  private _buildMixedContent():void {
+    this.dom.classList.add('cmt-mixed');
+    for (var i = 0; i < this.contentItems.length; i++) {
+      var item = this.contentItems[i];
+      if (item.type === 'image') {
+        var img = document.createElement('img');
+        img.className = 'cmt-mixed-image';
+        img.src = item.src || '';
+        if (item.width > 0) {
+          img.width = item.width;
+        }
+        if (item.height > 0) {
+          img.height = item.height;
+        }
+        this.dom.appendChild(img);
+      } else {
+        // Default to text
+        var span = document.createElement('span');
+        span.className = 'cmt-mixed-text';
+        span.textContent = item.text || '';
+        this.dom.appendChild(span);
+      }
     }
   }
 
