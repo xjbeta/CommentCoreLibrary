@@ -34,6 +34,7 @@ var CommentManager = (function() {
 
     this._listeners = {};
     this._lastPosition = 0;
+    this._visibilityHandler = null;
 
     this.stage = stageObject;
     this.options = {
@@ -99,6 +100,25 @@ var CommentManager = (function() {
 
   CommentManager.prototype.start = function(){
     this._startTimer();
+    // Resume on-screen comments paused by stop() / visibilitychange
+    this.runline.forEach(function (c) {
+      if (c.dom && c.dom.style.animationPlayState === 'paused') {
+        c.dom.style.animationPlayState = 'running';
+      }
+    });
+  };
+
+  /**
+   * Pause rendering when the page is hidden and resume when visible again.
+   * Acts as a second defense (besides send() dropping danmaku while hidden)
+   * and saves CPU/GPU in WKWebView background tabs.
+   */
+  CommentManager.prototype._onVisibilityChange = function () {
+    if (document.hidden) {
+      this.stop();
+    } else {
+      this.start();
+    }
   };
 
   CommentManager.prototype.seek = function(time){
@@ -157,6 +177,11 @@ var CommentManager = (function() {
     this.setBounds();
     // Project targets macOS WKWebView only: always enable Safari GPU compositing
     this.stage.classList.add('safari-optimized');
+    // Pause/resume rendering when the tab becomes hidden/visible
+    if (this._visibilityHandler === null) {
+      this._visibilityHandler = this._onVisibilityChange.bind(this);
+      document.addEventListener('visibilitychange', this._visibilityHandler);
+    }
     if (this.filter == null) {
       this.filter = new CommentFilter(); //Only create a filter if none exist
     }
