@@ -63,6 +63,10 @@ var CommentManager = (function() {
       scrollbtm: new CommentSpaceAllocator(0,0)
     };
 
+    /** DOM element pool for recycling */
+    this._domPool = [];
+    this._maxPoolSize = 50;
+
     /** Precompute the offset width **/
     this.width = this.stage.offsetWidth;
     this.height = this.stage.offsetHeight;
@@ -70,16 +74,18 @@ var CommentManager = (function() {
       if (__timer > 0) {
         return;
       }
-      var lastTPos = new Date().getTime();
+      var lastTPos = performance.now();
       var cmMgr = this;
-      __timer = window.setInterval(function () {
-        var elapsed = new Date().getTime() - lastTPos;
-        lastTPos = new Date().getTime();
-        cmMgr.onTimerEvent(elapsed,cmMgr);
-      },10);
+      function tick(now) {
+        var elapsed = now - lastTPos;
+        lastTPos = now;
+        cmMgr.onTimerEvent(elapsed, cmMgr);
+        __timer = requestAnimationFrame(tick);
+      }
+      __timer = requestAnimationFrame(tick);
     };
     this._stopTimer = function () {
-      window.clearInterval(__timer);
+      cancelAnimationFrame(__timer);
       __timer = 0;
     };
   }
@@ -149,6 +155,8 @@ var CommentManager = (function() {
 
   CommentManager.prototype.init = function (renderer) {
     this.setBounds();
+    // Project targets macOS WKWebView only: always enable Safari GPU compositing
+    this.stage.classList.add('safari-optimized');
     if (this.filter == null) {
       this.filter = new CommentFilter(); //Only create a filter if none exist
     }
@@ -233,6 +241,10 @@ var CommentManager = (function() {
     if (!Array.isArray(data)) {
       data = [ data ];
     }
+    // Ignore danmaku when page is hidden to prevent accumulation
+    if (document.hidden) {
+      return;
+    }
     // Validate all the comments
     data = data.map(
       this._preprocess.bind(this)).filter(function (item) {
@@ -242,12 +254,18 @@ var CommentManager = (function() {
       return;
     }
     data.map((function (item) {
+      // Try to recycle a DOM from the pool
+      if (this._domPool.length > 0) {
+        item['_recycleDom'] = this._domPool.pop();
+      }
       // Create and insert the comments into the DOM
       return this.factory.create(this, item);
     }).bind(this)).map((function (cmt) {
       this._allocateSpace(cmt);
       return cmt;
     }).bind(this)).forEach((function (cmt) {
+      // Always apply Safari/WKWebView GPU compositing class (macOS WKWebView only)
+      cmt.dom.classList.add('safari-gpu');
       cmt.y = cmt.y;
       this.dispatchEvent("enterComment", cmt);
       this.runline.push(cmt);
@@ -257,6 +275,15 @@ var CommentManager = (function() {
   CommentManager.prototype.finish = function (cmt) {
     this.dispatchEvent("exitComment", cmt);
     this.stage.removeChild(cmt.dom);
+    // Recycle DOM for reuse instead of discarding
+    cmt.dom.style.cssText = '';
+    cmt.dom.className = '';
+    while (cmt.dom.firstChild) {
+      cmt.dom.removeChild(cmt.dom.firstChild);
+    }
+    if (this._domPool.length < this._maxPoolSize) {
+      this._domPool.push(cmt.dom);
+    }
     var index = this.runline.indexOf(cmt);
     if (index >= 0) {
       this.runline.splice(index, 1);

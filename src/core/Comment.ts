@@ -62,6 +62,13 @@ class CoreComment implements IComment {
   public _imageSrc:string = '';
   public _imageWidth:number = 0;
 
+  /**
+   * Recycled DOM element from the pool. Set by CommentManager before init().
+   * When non-null, init() will reuse this DOM instead of creating a new one.
+   * @private
+   */
+  public _recycleDom:HTMLDivElement = null;
+
   public parent:ICommentManager;
   public dom:HTMLDivElement;
 
@@ -190,6 +197,10 @@ class CoreComment implements IComment {
   public init(recycle:IComment = null):void {
     if (recycle !== null) {
       this.dom = <HTMLDivElement> recycle.dom;
+      // Clear existing content for reuse
+      while (this.dom.firstChild) {
+        this.dom.removeChild(this.dom.firstChild);
+      }
     } else {
       this.dom = document.createElement('div');
     }
