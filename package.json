@@ -47,6 +47,14 @@
     "build": "npm install && grunt",
     "start": "grunt watch",
     "test": "grunt && grunt test",
-    "ci": "grunt ci"
-  }
+    "ci": "grunt ci",
+    "prepare": "grunt",
+    "prepublishOnly": "grunt"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.zh_CN.md",
+    "LICENSE"
+  ]
 }
