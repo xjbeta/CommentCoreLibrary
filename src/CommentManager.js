@@ -35,6 +35,8 @@ var CommentManager = (function() {
     this._listeners = {};
     this._lastPosition = 0;
     this._visibilityHandler = null;
+    // Accept new comments only while rendering. Toggled by stop()/start().
+    this._accepting = true;
 
     this.stage = stageObject;
     this.options = {
@@ -94,12 +96,14 @@ var CommentManager = (function() {
   /** Public **/
   CommentManager.prototype.stop = function(){
     this._stopTimer();
+    this._accepting = false;
     // Send stop signal to all comments
     this.runline.forEach(function (c) { c.stop(); });
   };
 
   CommentManager.prototype.start = function(){
     this._startTimer();
+    this._accepting = true;
     // Resume on-screen comments paused by stop() / visibilitychange
     this.runline.forEach(function (c) {
       if (c.dom && c.dom.style.animationPlayState === 'paused') {
@@ -108,11 +112,7 @@ var CommentManager = (function() {
     });
   };
 
-  /**
-   * Pause rendering when the page is hidden and resume when visible again.
-   * Acts as a second defense (besides send() dropping danmaku while hidden)
-   * and saves CPU/GPU in WKWebView background tabs.
-   */
+  /** Pause rendering when the page is hidden, resume when visible. */
   CommentManager.prototype._onVisibilityChange = function () {
     if (document.hidden) {
       this.stop();
@@ -319,8 +319,8 @@ var CommentManager = (function() {
     if (!Array.isArray(data)) {
       data = [ data ];
     }
-    // Ignore danmaku when page is hidden to prevent accumulation
-    if (document.hidden) {
+    // Drop comments that arrive while paused/hidden to avoid a backlog burst.
+    if (!this._accepting) {
       return;
     }
     // Validate all the comments
