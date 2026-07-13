@@ -173,6 +173,59 @@ var CommentManager = (function() {
     this.stage.style.webkitPerspective = this.width / Math.tan(55 * Math.PI/180) / 2 + "px";
   };
 
+  /**
+   * Set a region filter to block danmaku in specified viewport regions.
+   *
+   * @param {number|Object|Function|null} filter
+   *
+   * Number (percentage 0-100) — keep the top `filter`% visible, block the
+   * bottom (100 - filter)%. This is the common case for reserving a subtitle
+   * area at the bottom:
+   *   setRegionFilter(80)   // keep top 80%, block bottom 20%
+   *   setRegionFilter(100)  // keep everything (no blocking)
+   *
+   * Config object (percentages 0-100 to block):
+   *   { bottom: 20 }          // block bottom 20% (keep top 80%)
+   *   { top: 20 }             // block top 20% (keep bottom 80%)
+   *   { top: 10, bottom: 20 } // block top 10% and bottom 20%
+   *
+   * Callback (full control) — return true to ALLOW, false to BLOCK:
+   *   function(y, height, viewportHeight) { return (y + height) < viewportHeight * 0.8; }
+   *
+   * null / undefined / omitted — clear the filter.
+   */
+  CommentManager.prototype.setRegionFilter = function (filter) {
+    var regionFilterFn;
+    if (typeof filter === 'function') {
+      regionFilterFn = filter;
+    } else if (typeof filter === 'number') {
+      // Percentage (0-100): keep the top `filter`% visible, block the bottom
+      // (100 - filter)%. e.g. setRegionFilter(80) blocks the bottom 20%.
+      var keepPct = Math.max(0, Math.min(100, filter)) / 100;
+      regionFilterFn = function (y, height, vh) {
+        // Allow only comments that fit entirely within the top keep band
+        return (y + height) <= vh * keepPct;
+      };
+    } else if (filter && typeof filter === 'object') {
+      // Advanced config: percentages (0-100) of top/bottom to block.
+      var topPct = (filter.top || 0);
+      var bottomPct = (filter.bottom || 0);
+      regionFilterFn = function (y, height, vh) {
+        var topBoundary = vh * (topPct / 100);
+        var bottomBoundary = vh * (1 - bottomPct / 100);
+        return y >= topBoundary && (y + height) <= bottomBoundary;
+      };
+    } else {
+      // Clear filter (null / undefined / invalid)
+      regionFilterFn = null;
+    }
+    for (var key in this.csa) {
+      if (this.csa.hasOwnProperty(key)) {
+        this.csa[key].setRegionFilter(regionFilterFn);
+      }
+    }
+  };
+
   CommentManager.prototype.init = function (renderer) {
     this.setBounds();
     // Project targets macOS WKWebView only: always enable Safari GPU compositing
@@ -289,6 +342,22 @@ var CommentManager = (function() {
       this._allocateSpace(cmt);
       return cmt;
     }).bind(this)).forEach((function (cmt) {
+      // Lightweight discard for comments blocked by region filter (cindex === -3):
+      // remove from DOM and return the pooled node, so hidden comments don't leak
+      // and don't drain the DOM pool (which would undo the recycling optimization).
+      if (cmt.cindex === -3) {
+        this.stage.removeChild(cmt.dom);
+        cmt.dom.style.cssText = '';
+        cmt.dom.className = '';
+        while (cmt.dom.firstChild) {
+          cmt.dom.removeChild(cmt.dom.firstChild);
+        }
+        if (this._domPool.length < this._maxPoolSize) {
+          this._domPool.push(cmt.dom);
+        }
+        this.dispatchEvent("blockComment", cmt);
+        return;
+      }
       // Always apply Safari/WKWebView GPU compositing class (macOS WKWebView only)
       cmt.dom.classList.add('safari-gpu');
       cmt.y = cmt.y;

@@ -10,6 +10,7 @@ interface ISpaceAllocator {
   add(c:IComment):void;
   remove(c:IComment):void;
   setBounds(w:number, h:number):void;
+  setRegionFilter(filter:(y:number, height:number, viewportHeight:number) => boolean):void;
 }
 
 class CommentSpaceAllocator implements ISpaceAllocator {
@@ -23,6 +24,14 @@ class CommentSpaceAllocator implements ISpaceAllocator {
    * @type {number}
    */
   public avoid:number = 1;
+
+  /**
+   * Region filter callback: (y, height, viewportHeight) => boolean
+   * Return true to allow the comment, false to block it.
+   * Filtering happens AFTER space allocation, so Y is already assigned.
+   * @type {Function}
+   */
+  public regionFilter:(y:number, height:number, viewportHeight:number) => boolean = null;
 
   /**
    * Constructs a space allocator
@@ -77,6 +86,17 @@ class CommentSpaceAllocator implements ISpaceAllocator {
   }
 
   /**
+   * Returns true when a comment may be placed at the given top y-offset
+   * according to the current region filter. A null filter always allows.
+   */
+  private _isAllowed(y:number, comment:IComment):boolean {
+    if (this.regionFilter === null) {
+      return true;
+    }
+    return this.regionFilter(y, comment.height, this._height);
+  }
+
+  /**
    * Finds a good y-coordinate for comment such that minimal collision happens.
    * This method will also add the comment to the allocated pool and assign a proper cindex
    *
@@ -90,18 +110,40 @@ class CommentSpaceAllocator implements ISpaceAllocator {
     }
     var pool = this._pools[cindex];
     if (pool.length === 0) {
-      comment.cindex = cindex;
+      // Empty pool: place at the top unless it falls inside a blocked region.
+      if (this._isAllowed(0, comment)) {
+        comment.cindex = cindex;
+        return 0;
+      }
+      // Top is blocked: step down to the first allowed y within bounds.
+      var top = comment.height;
+      while (top + comment.height <= this._height && !this._isAllowed(top, comment)) {
+        top += comment.height;
+      }
+      if (top + comment.height <= this._height) {
+        comment.cindex = cindex;
+        return top;
+      }
+      // Whole vertical range is blocked — mark hidden, do not recurse forever.
+      comment.cindex = -3;
       return 0;
     } else if (this.pathCheck(0, comment, pool)) {
-      // Has a path in the current pool
-      comment.cindex = cindex;
-      return 0;
+      // Has a path at y=0, but only use it when it is not blocked.
+      if (this._isAllowed(0, comment)) {
+        comment.cindex = cindex;
+        return 0;
+      }
+      // y=0 path is blocked: fall through to the gap search below.
     }
     var y:number = 0;
     for (var k = 0; k < pool.length; k++) {
       y = pool[k].bottom + this.avoid;
       if (y + comment.height > this._height) {
         break;
+      }
+      if (!this._isAllowed(y, comment)) {
+        // Skip gaps that fall inside a blocked region.
+        continue;
       }
       if (this.pathCheck(y, comment, pool)) {
         // Has a path in the current pool
@@ -125,6 +167,16 @@ class CommentSpaceAllocator implements ISpaceAllocator {
       comment.y = 0;
     } else {
       comment.y = this.assign(comment, 0);
+      // assign() may have already tagged the comment as fully blocked.
+      if (comment.cindex < 0) {
+        return;
+      }
+      // Check region filter after space allocation
+      if (this.regionFilter !== null && !this.regionFilter(comment.y, comment.height, this._height)) {
+        // Comment is in a blocked region - mark as hidden
+        comment.cindex = -3;
+        return;
+      }
       BinArray.binsert(this._pools[comment.cindex], comment, function (a, b) {
         if (a.bottom < b.bottom) {
           return -1;
@@ -166,6 +218,14 @@ class CommentSpaceAllocator implements ISpaceAllocator {
   public setBounds(width:number, height:number):void {
     this._width = width;
     this._height = height;
+  }
+
+  /**
+   * Set the region filter callback.
+   * @param filter - function(y, height, viewportHeight) returning true to allow
+   */
+  public setRegionFilter(filter:(y:number, height:number, viewportHeight:number) => boolean):void {
+    this.regionFilter = filter;
   }
 }
 
