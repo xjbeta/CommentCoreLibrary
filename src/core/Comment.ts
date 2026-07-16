@@ -178,6 +178,11 @@ class CoreComment implements IComment {
     if (init.hasOwnProperty('contentItems') && Array.isArray(init['contentItems'])) {
       this.contentItems = init['contentItems'];
     }
+    // DOM element recycled from the pool by CommentManager. Used by init()
+    // when the factory does not pass a `recycle` argument.
+    if (init.hasOwnProperty('_recycleDom') && init['_recycleDom'] != null) {
+      this._recycleDom = <HTMLDivElement> init['_recycleDom'];
+    }
   }
 
   protected _toggleClass(className:string, toggle:boolean = false):void {
@@ -208,6 +213,13 @@ class CoreComment implements IComment {
     if (recycle !== null) {
       this.dom = <HTMLDivElement> recycle.dom;
       // Clear existing content for reuse
+      while (this.dom.firstChild) {
+        this.dom.removeChild(this.dom.firstChild);
+      }
+    } else if (this._recycleDom !== null) {
+      // Reuse DOM recycled from the pool (set via data['_recycleDom'])
+      this.dom = this._recycleDom;
+      this._recycleDom = null;
       while (this.dom.firstChild) {
         this.dom.removeChild(this.dom.firstChild);
       }
