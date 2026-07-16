@@ -1,8 +1,7 @@
 name: Release
 
-# 推送到 iina 分支时自动构建并更新 `latest` Release。
-# 产物固定文件名，下游用固定 URL 引用，通过 package-lock.json 的
-# integrity hash 锁定具体 commit 的构建产物。
+# 推送到 iina 分支时自动构建 Release，通过 GitHub 原生 --latest 标记为最新版本。
+# 下游用固定 URL .../releases/latest/download/... 引用，无需维护 latest tag。
 on:
   push:
     branches:
@@ -53,21 +52,22 @@ jobs:
           ls -la comment-core-library-latest.tgz
 
       - name: Delete previous latest release
-        # gh 会因 release 已存在而失败，先删除再创建
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
 
-      - name: Create latest release and upload tarball
+      - name: Create release and upload tarball
+        # 固定 release 名为 latest，--latest 标记为 GitHub 原生最新版本
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create latest \
+            --latest \
             --title "Latest Build (${SHORT_SHA})" \
             --notes "Automated build from commit ${GITHUB_SHA}
 
-          Built from branch: ${GITHUB_REF_NAME}
+          Branch: ${GITHUB_REF_NAME}
           Commit: ${GITHUB_SHA}
 
           To use in downstream project:
