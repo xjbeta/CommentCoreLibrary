@@ -37,6 +37,8 @@ var CommentManager = (function() {
     this._visibilityHandler = null;
     // Accept new comments only while rendering. Toggled by stop()/start().
     this._accepting = true;
+    // Track whether the video was paused by the user (vs hidden by visibilitychange)
+    this._userPaused = false;
 
     this.stage = stageObject;
     this.options = {
@@ -97,11 +99,13 @@ var CommentManager = (function() {
   CommentManager.prototype.stop = function(){
     this._stopTimer();
     this._accepting = false;
+    this._userPaused = true;
     // Send stop signal to all comments
     this.runline.forEach(function (c) { c.stop(); });
   };
 
   CommentManager.prototype.start = function(){
+    this._userPaused = false;
     this._startTimer();
     this._accepting = true;
     // Resume on-screen comments paused by stop() / visibilitychange
@@ -115,9 +119,13 @@ var CommentManager = (function() {
   /** Pause rendering when the page is hidden, resume when visible. */
   CommentManager.prototype._onVisibilityChange = function () {
     if (document.hidden) {
-      this.stop();
+      this._stopTimer();
+      this._accepting = false;
+      this.runline.forEach(function (c) { c.stop(); });
     } else {
-      this.start();
+      if (!this._userPaused) {
+        this.start();
+      }
     }
   };
 
