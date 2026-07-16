@@ -19,7 +19,20 @@ class CssScrollComment extends ScrollComment {
     super.init(recycle);
     this._toggleClass('css-optimize', true);
     this._finished = false;
-    this._startCssAnimation();
+    // 延迟到下一帧启动动画：init() 时 DOM 尚未挂载到 stage，
+    // offsetWidth 为 0，会导致动画距离和初始位置计算错误。
+    // rAF 回调执行时 DOM 已挂载（appendChild 在同一同步代码中完成）。
+    var self = this;
+    requestAnimationFrame(function () {
+      if (self.dom && !self._finished) {
+        // 清除 init 阶段缓存的错误尺寸
+        self._width = null;
+        self._height = null;
+        // 基于正确尺寸重新设置初始位置
+        self.x = self.parent.width;
+        self._startCssAnimation();
+      }
+    });
   }
 
   /**

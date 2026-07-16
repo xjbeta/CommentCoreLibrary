@@ -393,6 +393,22 @@ var CommentManager = (function() {
     }
   };
 
+  /**
+   * Teardown: stop timer, clear runline, unbind listeners, release DOM pool.
+   * Safe to call multiple times.
+   */
+  CommentManager.prototype.destroy = function () {
+    this.stop();
+    this.clear();
+    if (this._visibilityHandler) {
+      document.removeEventListener('visibilitychange', this._visibilityHandler);
+      this._visibilityHandler = null;
+    }
+    this._domPool = [];
+    this.runline = [];
+    this.timeline = [];
+  };
+
   CommentManager.prototype.addEventListener = function (event, listener) {
     if (typeof this._listeners[event] !== "undefined") {
       this._listeners[event].push(listener);

@@ -1,0 +1,81 @@
+name: Release
+
+# 推送到 iina 分支时自动构建并更新 `latest` Release。
+# 产物固定文件名，下游用固定 URL 引用，通过 package-lock.json 的
+# integrity hash 锁定具体 commit 的构建产物。
+on:
+  push:
+    branches:
+      - iina
+  workflow_dispatch:    # 支持手动触发
+
+permissions:
+  contents: write       # 创建/更新 Release 需要
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build dist
+        run: npm run build
+
+      - name: Stamp version with commit SHA
+        # 把 package.json version 改成 0.11.1+sha.abcd123 的格式，
+        # 便于追溯具体 commit。npm pack 会用这个 version 命名 tarball。
+        # 下游可通过 require('comment-core-library/package.json').version
+        # 拿到 commit SHA。
+        run: |
+          SHORT_SHA=${GITHUB_SHA::7}
+          BASE_VERSION=$(node -p "require('./package.json').version")
+          NEW_VERSION="${BASE_VERSION}+sha.${SHORT_SHA}"
+          node -e "const fs=require('fs');const p=require('./package.json');p.version='${NEW_VERSION}';fs.writeFileSync('./package.json',JSON.stringify(p,null,2))"
+          echo "Stamped version: $NEW_VERSION"
+          echo "SHORT_SHA=$SHORT_SHA" >> $GITHUB_ENV
+
+      - name: Pack tarball
+        # --pack-destination 让 npm pack 输出到当前目录而非缓存路径
+        run: |
+          npm pack --pack-destination .
+          # 重命名为固定文件名，下游 URL 稳定
+          mv comment-core-library-*.tgz comment-core-library-latest.tgz
+          ls -la comment-core-library-latest.tgz
+
+      - name: Delete previous latest release
+        # gh 会因 release 已存在而失败，先删除再创建
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+
+      - name: Create latest release and upload tarball
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create latest \
+            --title "Latest Build (${SHORT_SHA})" \
+            --notes "Automated build from commit ${GITHUB_SHA}
+
+          Built from branch: ${GITHUB_REF_NAME}
+          Commit: ${GITHUB_SHA}
+
+          To use in downstream project:
+          \`\`\`json
+          \"dependencies\": {
+            \"comment-core-library\": \"https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/comment-core-library-latest.tgz\"
+          }
+          \`\`\`
+          " \
+            --target "${GITHUB_REF_NAME}" \
+            comment-core-library-latest.tgz

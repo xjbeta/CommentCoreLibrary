@@ -49,7 +49,6 @@
     "start": "grunt watch",
     "test": "grunt && grunt test",
     "ci": "grunt ci",
-    "prepare": "grunt",
     "prepublishOnly": "grunt"
   },
   "files": [
