@@ -125,6 +125,9 @@ var CommentManager = (function() {
     } else {
       if (!this._userPaused) {
         this.start();
+      } else if (this.timeline.length === 0) {
+        // Live mode (no timeline data): clear stale comments to avoid pile-up on resume.
+        this.clear();
       }
     }
   };
