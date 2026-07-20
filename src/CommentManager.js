@@ -39,6 +39,8 @@ var CommentManager = (function() {
     this._accepting = true;
     // Track whether the video was paused by the user (vs hidden by visibilitychange)
     this._userPaused = false;
+    // Track previous visibility state to detect real background→foreground transitions
+    this._wasHidden = false;
 
     this.stage = stageObject;
     this.options = {
@@ -119,16 +121,18 @@ var CommentManager = (function() {
   /** Pause rendering when the page is hidden, resume when visible. */
   CommentManager.prototype._onVisibilityChange = function () {
     if (document.hidden) {
+      this._wasHidden = true;
       this._stopTimer();
       this._accepting = false;
       this.runline.forEach(function (c) { c.stop(); });
     } else {
       if (!this._userPaused) {
         this.start();
-      } else if (this.timeline.length === 0) {
-        // Live mode (no timeline data): clear stale comments to avoid pile-up on resume.
+      } else if (this._wasHidden && this.timeline.length === 0) {
+        // Live mode: clear stale comments only on a real background→foreground transition
         this.clear();
       }
+      this._wasHidden = false;
     }
   };
 
