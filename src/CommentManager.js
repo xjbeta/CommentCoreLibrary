@@ -126,11 +126,14 @@ var CommentManager = (function() {
       this._accepting = false;
       this.runline.forEach(function (c) { c.stop(); });
     } else {
+      if (this._wasHidden && (!this._userPaused || this.timeline.length === 0)) {
+        // Clear stale on-screen comments after a background→foreground transition:
+        // - Always clear if video was playing (both live and VOD)
+        // - Also clear in live mode even when paused (live stream has moved on)
+        this.clear();
+      }
       if (!this._userPaused) {
         this.start();
-      } else if (this._wasHidden && this.timeline.length === 0) {
-        // Live mode: clear stale comments only on a real background→foreground transition
-        this.clear();
       }
       this._wasHidden = false;
     }
