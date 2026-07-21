@@ -338,7 +338,7 @@ var CommentManager = (function() {
       data = [ data ];
     }
     // Drop comments that arrive while paused/hidden to avoid a backlog burst.
-    if (!this._accepting) {
+    if (!this._accepting || document.hidden) {
       return;
     }
     // Validate all the comments
