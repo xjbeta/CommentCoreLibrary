@@ -34,13 +34,10 @@ var CommentManager = (function() {
 
     this._listeners = {};
     this._lastPosition = 0;
-    this._visibilityHandler = null;
     // Accept new comments only while rendering. Toggled by stop()/start().
     this._accepting = true;
-    // Track whether the video was paused by the user (vs hidden by visibilitychange)
+    // Track whether the video was paused by the user (vs hidden by setHidden)
     this._userPaused = false;
-    // Track previous visibility state to detect real background→foreground transitions
-    this._wasHidden = false;
 
     this.stage = stageObject;
     this.options = {
@@ -110,7 +107,7 @@ var CommentManager = (function() {
     this._userPaused = false;
     this._startTimer();
     this._accepting = true;
-    // Resume on-screen comments paused by stop() / visibilitychange
+    // Resume on-screen comments paused by stop() / setHidden()
     this.runline.forEach(function (c) {
       if (c.dom && c.dom.style.animationPlayState === 'paused') {
         c.dom.style.animationPlayState = 'running';
@@ -118,24 +115,22 @@ var CommentManager = (function() {
     });
   };
 
-  /** Pause rendering when the page is hidden, resume when visible. */
-  CommentManager.prototype._onVisibilityChange = function () {
-    if (document.hidden) {
-      this._wasHidden = true;
+  /** Called by the host when the view becomes hidden (background) or visible (foreground). */
+  CommentManager.prototype.setHidden = function (hidden) {
+    if (hidden) {
       this._stopTimer();
       this._accepting = false;
       this.runline.forEach(function (c) { c.stop(); });
     } else {
-      if (this._wasHidden && (!this._userPaused || this.timeline.length === 0)) {
-        // Clear stale on-screen comments after a background→foreground transition:
-        // - Always clear if video was playing (both live and VOD)
-        // - Also clear in live mode even when paused (live stream has moved on)
+      // Clear stale on-screen comments after returning to foreground:
+      // - Always clear if video was playing (both live and VOD)
+      // - Also clear in live mode even when paused (live stream has moved on)
+      if (!this._userPaused || this.timeline.length === 0) {
         this.clear();
       }
       if (!this._userPaused) {
         this.start();
       }
-      this._wasHidden = false;
     }
   };
 
@@ -248,11 +243,6 @@ var CommentManager = (function() {
     this.setBounds();
     // Project targets macOS WKWebView only: always enable Safari GPU compositing
     this.stage.classList.add('safari-optimized');
-    // Pause/resume rendering when the tab becomes hidden/visible
-    if (this._visibilityHandler === null) {
-      this._visibilityHandler = this._onVisibilityChange.bind(this);
-      document.addEventListener('visibilitychange', this._visibilityHandler);
-    }
     if (this.filter == null) {
       this.filter = new CommentFilter(); //Only create a filter if none exist
     }
@@ -338,7 +328,7 @@ var CommentManager = (function() {
       data = [ data ];
     }
     // Drop comments that arrive while paused/hidden to avoid a backlog burst.
-    if (!this._accepting || document.hidden) {
+    if (!this._accepting) {
       return;
     }
     // Validate all the comments
@@ -418,10 +408,6 @@ var CommentManager = (function() {
   CommentManager.prototype.destroy = function () {
     this.stop();
     this.clear();
-    if (this._visibilityHandler) {
-      document.removeEventListener('visibilitychange', this._visibilityHandler);
-      this._visibilityHandler = null;
-    }
     this._domPool = [];
     this.runline = [];
     this.timeline = [];
