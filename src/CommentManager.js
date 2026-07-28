@@ -38,6 +38,8 @@ var CommentManager = (function() {
     this._accepting = true;
     // Track whether the video was paused by the user (vs hidden by setHidden)
     this._userPaused = false;
+    // Track view visibility (set via setHidden)
+    this._hidden = false;
 
     this.stage = stageObject;
     this.options = {
@@ -117,6 +119,7 @@ var CommentManager = (function() {
 
   /** Called by the host when the view becomes hidden (background) or visible (foreground). */
   CommentManager.prototype.setHidden = function (hidden) {
+    this._hidden = hidden;
     if (hidden) {
       this._stopTimer();
       this._accepting = false;
@@ -132,6 +135,11 @@ var CommentManager = (function() {
         this.start();
       }
     }
+  };
+
+  /** Returns whether the view is currently hidden (background). */
+  CommentManager.prototype.isHidden = function () {
+    return this._hidden;
   };
 
   CommentManager.prototype.seek = function(time){
