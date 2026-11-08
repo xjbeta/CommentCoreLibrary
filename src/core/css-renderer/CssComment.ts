@@ -151,6 +151,13 @@ class CssScrollComment extends ScrollComment {
     }
     this._finished = true;
     this._cleanupAnimation();
-    this.parent.finish(this);
+    try {
+      this.parent.finish(this);
+    } catch (e) {
+      // Do not leave a comment marked finished but still present in runline:
+      // a later clear()/time() pass must be able to retry its cleanup.
+      this._finished = false;
+      console.error("CssScrollComment.finish failed", e);
+    }
   }
 }

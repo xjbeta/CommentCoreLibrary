@@ -176,8 +176,28 @@ var CommentManager = (function() {
   };
 
   CommentManager.prototype.clear = function () {
-    while (this.runline.length > 0) {
-      this.runline[0].finish();
+    // Snapshot the runline before finishing anything. finish() normally
+    // splices the comment out of runline, but a comment that is already
+    // marked finished (CssComment.finish() early-returns in that case) would
+    // never do so, and a `while (runline.length)` loop would then spin
+    // forever and hang the whole WebContent process. Clearing first also
+    // guarantees that re-entrant finish() calls cannot loop.
+    var pending = this.runline.slice();
+    this.runline.length = 0;
+    for (var i = 0; i < pending.length; i++) {
+      var cmt = pending[i];
+      try {
+        // Let the renderer run its cleanup even if it was marked finished by
+        // an earlier, interrupted pass.
+        if (cmt._finished) {
+          cmt._finished = false;
+        }
+        cmt.finish();
+      } catch (e) {
+        // A detached DOM node or a stale space-allocator entry must not abort
+        // the rest of the clear.
+        console.error("CommentManager.clear: failed to finish comment", e);
+      }
     }
     this.dispatchEvent("clear");
   };
@@ -384,28 +404,39 @@ var CommentManager = (function() {
 
   CommentManager.prototype.finish = function (cmt) {
     this.dispatchEvent("exitComment", cmt);
-    this.stage.removeChild(cmt.dom);
-    // Recycle DOM for reuse instead of discarding
-    cmt.dom.style.cssText = '';
-    cmt.dom.className = '';
-    while (cmt.dom.firstChild) {
-      cmt.dom.removeChild(cmt.dom.firstChild);
+    // removeChild throws if the node was already detached (for example after
+    // an overlay reload). Never let that abort the runline / allocator
+    // cleanup, otherwise the comment is left in runline forever.
+    if (cmt.dom && cmt.dom.parentNode === this.stage) {
+      this.stage.removeChild(cmt.dom);
     }
-    if (this._domPool.length < this._maxPoolSize) {
-      this._domPool.push(cmt.dom);
+    // Recycle DOM for reuse instead of discarding
+    if (cmt.dom) {
+      cmt.dom.style.cssText = '';
+      cmt.dom.className = '';
+      while (cmt.dom.firstChild) {
+        cmt.dom.removeChild(cmt.dom.firstChild);
+      }
+      if (this._domPool.length < this._maxPoolSize) {
+        this._domPool.push(cmt.dom);
+      }
     }
     var index = this.runline.indexOf(cmt);
     if (index >= 0) {
       this.runline.splice(index, 1);
     }
-    switch (cmt.mode) {
-      default:
-      case 1: {this.csa.scroll.remove(cmt);} break;
-      case 2: {this.csa.scrollbtm.remove(cmt);} break;
-      case 4: {this.csa.bottom.remove(cmt);} break;
-      case 5: {this.csa.top.remove(cmt);} break;
-      case 6: {this.csa.reverse.remove(cmt);} break;
-      case 7: break;
+    try {
+      switch (cmt.mode) {
+        default:
+        case 1: {this.csa.scroll.remove(cmt);} break;
+        case 2: {this.csa.scrollbtm.remove(cmt);} break;
+        case 4: {this.csa.bottom.remove(cmt);} break;
+        case 5: {this.csa.top.remove(cmt);} break;
+        case 6: {this.csa.reverse.remove(cmt);} break;
+        case 7: break;
+      }
+    } catch (e) {
+      console.error("CommentManager.finish: failed to release comment space", e);
     }
   };
 
